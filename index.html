@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CertiBox Delivery</title>
+<style>
+body{margin:0;background:#070b12;color:white;font-family:Arial,sans-serif}
+.app{max-width:900px;margin:auto;padding:22px 16px 90px}
+.logo{font-size:32px;font-weight:900}.logo span{color:#e6c17b}
+.card{background:#121a26;border:1px solid rgba(255,255,255,.12);border-radius:26px;padding:22px;margin:16px 0}
+h1{font-size:46px;line-height:.95;margin:12px 0}
+input,select,button{width:100%;padding:15px;border-radius:15px;font-size:16px;margin:8px 0}
+input,select{border:0}
+button{background:#e6c17b;border:0;font-weight:900;color:#111}
+button.dark{background:#0d131d;color:#fff;border:1px solid rgba(255,255,255,.12)}
+button.green{background:#153b25;color:#d8ffe8}
+button.red{background:#421b1b;color:#ffdada}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;background:#070b12;border-top:1px solid rgba(255,255,255,.12);padding:8px}
+.tabs button{font-size:12px;padding:10px 3px;background:#121a26;color:white}
+.tabs button.active{background:#e6c17b;color:#111}
+.screen{display:none}.screen.active{display:block}
+.ok{background:#dff5e7;color:#0b5d28;padding:14px;border-radius:14px;margin:10px 0}
+.warn{background:#fff1d7;color:#6d4a00;padding:14px;border-radius:14px;margin:10px 0}
+.danger{background:#ffdada;color:#6b0000;padding:14px;border-radius:14px;margin:10px 0}
+.code{font-family:monospace;background:#eee;color:#111;padding:12px;border-radius:12px;word-break:break-all}
+.timer{font-size:56px;font-weight:900;text-align:center;color:#e6c17b}
+.item{border-top:1px solid rgba(255,255,255,.12);padding:14px 0}
+.receipt{background:white;color:#111;border-radius:20px;padding:20px}
+.kv{display:grid;grid-template-columns:130px 1fr;border-top:1px solid #ddd;padding:8px 0}
+.qrbox{background:white;color:#111;border-radius:20px;padding:20px;text-align:center}
+.qr{font-size:44px;border:8px solid #111;display:inline-block;padding:22px;margin:12px 0;font-weight:900}
+@media print{.tabs,.noPrint,.card:not(.printArea){display:none!important}body{background:white;color:#111}}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="logo noPrint">Certi<span>Box</span> Delivery</div>
+
+<section id="home" class="screen active">
+<div class="card">
+<h1>Autorizza consegne anche quando non sei presente.</h1>
+<p>QR fisso sulla cassetta. Il corriere scansiona, inserisce tracking, il destinatario autorizza o rifiuta entro 60 secondi.</p>
+<button onclick="show('activate')">Attiva box</button>
+<button class="dark" onclick="show('courier')">Area corriere</button>
+</div>
+</section>
+
+<section id="activate" class="screen">
+<div class="card">
+<h2>Attiva box</h2>
+<input id="boxId" placeholder="ID Box es. BOX-0001">
+<input id="ownerName" placeholder="Nome destinatario / famiglia">
+<input id="pin" placeholder="PIN destinatario">
+<select id="defaultRule">
+<option value="manual">Manuale: chiedi sempre</option>
+<option value="always_authorize">Autorizza sempre</option>
+<option value="always_refuse">Rifiuta sempre</option>
+</select>
+<button onclick="saveBox()">Attiva box</button>
+<div id="boxOut"></div>
+</div>
+<div class="card">
+<h2>QR fisso</h2>
+<div id="qrOut"><div class="warn">Attiva una box.</div></div>
+</div>
+</section>
+
+<section id="recipient" class="screen">
+<div class="card">
+<h2>Area destinatario</h2>
+<input id="loginBox" placeholder="ID Box">
+<input id="loginPin" placeholder="PIN">
+<button onclick="loginRecipient()">Entra e ascolta richieste</button>
+<div id="recipientOut"></div>
+</div>
+<div class="card">
+<h2>Richieste live</h2>
+<div id="liveRequests"><div class="warn">Accedi come destinatario.</div></div>
+</div>
+</section>
+
+<section id="courier" class="screen">
+<div class="card">
+<h2>Area corriere</h2>
+<input id="courierBox" placeholder="ID Box scansionata">
+<input id="courierCode" placeholder="Codice operatore es. POSTE-BG-01">
+<input id="tracking" placeholder="Tracking / avviso">
+<select id="deliveryType">
+<option>Pacco</option>
+<option>Raccomandata</option>
+<option>Atto / comunicazione</option>
+<option>Altro</option>
+</select>
+<button onclick="sendRequest()">Invia richiesta consegna</button>
+<div id="courierOut"></div>
+</div>
+</section>
+
+<section id="admin" class="screen">
+<div class="card">
+<h2>Controllo generale</h2>
+<button onclick="renderAdmin()">Aggiorna storico</button>
+<div id="adminOut"></div>
+</div>
+</section>
+
+<section id="receiptScreen" class="screen">
+<div class="card printArea">
+<h2>Ricevuta CertiBox</h2>
+<div id="receiptOut"></div>
+<button class="noPrint" onclick="window.print()">Scarica / stampa PDF</button>
+</div>
+</section>
+</div>
+
+<div class="tabs noPrint">
+<button id="t-home" class="active" onclick="show('home')">Home</button>
+<button id="t-activate" onclick="show('activate')">Box</button>
+<button id="t-recipient" onclick="show('recipient')">Dest.</button>
+<button id="t-courier" onclick="show('courier')">Corriere</button>
+<button id="t-admin" onclick="show('admin')">Admin</button>
+</div>
+
+<script>
+const DBKEY="certibox_delivery_v1";
+let recipientSession=null;
+let recipientTimer=null;
+let courierCurrentEvent=null;
+let courierTimer=null;
+
+function db(){return JSON.parse(localStorage.getItem(DBKEY)||'{"boxes":{},"events":{}}')}
+function save(x){localStorage.setItem(DBKEY,JSON.stringify(x))}
+function uid(){return "EVT-"+Date.now().toString(36).toUpperCase()+"-"+Math.random().toString(36).slice(2,6).toUpperCase()}
+function now(){return new Date().toISOString()}
+function fmt(v){return v?new Date(v).toLocaleString("it-IT"):"-"}
+function esc(s){return String(s||"").replace(/[<>&"]/g,function(m){return {"<":"&lt;",">":"&gt;","&":"&amp;","\"":"&quot;"}[m]})}
+function label(s){return {pending:"IN ATTESA",authorized:"AUTORIZZATA",refused:"RIFIUTATA",expired:"SCADUTA"}[s]||s}
+function show(id){
+ document.querySelectorAll(".screen").forEach(function(x){x.classList.remove("active")});
+ document.getElementById(id).classList.add("active");
+ document.querySelectorAll(".tabs button").forEach(function(x){x.classList.remove("active")});
+ const t=document.getElementById("t-"+id); if(t)t.classList.add("active");
+ if(id==="admin")renderAdmin();
+}
+
+function saveBox(){
+ const box=boxId.value.trim().toUpperCase();
+ const owner=ownerName.value.trim();
+ const p=pin.value.trim();
+ if(!box||!owner||!p){alert("Compila ID box, nome e PIN");return}
+ const d=db();
+ d.boxes[box]={box:box,owner:owner,pin:p,rule:defaultRule.value,createdAt:now()};
+ save(d);
+ const link=location.origin+location.pathname+"?box="+encodeURIComponent(box);
+ boxOut.innerHTML='<div class="ok"><b>Box attivata.</b><br>ID: '+esc(box)+'</div>';
+ qrOut.innerHTML='<div class="qrbox"><div class="qr">QR</div><p><b>'+esc(box)+'</b></p><div class="code">'+link+'</div><p>Stampa questo QR/link sulla cassetta o sul locker.</p></div>';
+ courierBox.value=box;
+}
+
+function loginRecipient(){
+ const box=loginBox.value.trim().toUpperCase();
+ const p=loginPin.value.trim();
+ const d=db();
+ const b=d.boxes[box];
+ if(!b||b.pin!==p){recipientOut.innerHTML='<div class="danger">Accesso negato.</div>';return}
+ recipientSession=box;
+ recipientOut.innerHTML='<div class="ok"><b>Accesso riuscito.</b><br>Ascolto richieste per '+esc(box)+'.</div>';
+ if(recipientTimer)clearInterval(recipientTimer);
+ renderLiveRequests();
+ recipientTimer=setInterval(renderLiveRequests,1000);
+}
+
+function sendRequest(){
+ const box=courierBox.value.trim().toUpperCase();
+ const code=courierCode.value.trim().toUpperCase();
+ const tr=tracking.value.trim();
+ const type=deliveryType.value;
+ const d=db();
+ const b=d.boxes[box];
+ if(!b){courierOut.innerHTML='<div class="danger">Box non trovata.</div>';return}
+ if(!code||!tr){alert("Inserisci codice operatore e tracking");return}
+ const ev={id:uid(),box:box,owner:b.owner,courierCode:code,tracking:tr,type:type,status:"pending",createdAt:now(),expiresAt:Date.now()+60000};
+ if(b.rule==="always_authorize"){ev.status="authorized";ev.decidedAt=now();ev.autoRule="always_authorize"}
+ if(b.rule==="always_refuse"){ev.status="refused";ev.decidedAt=now();ev.autoRule="always_refuse"}
+ d.events[ev.id]=ev; save(d);
+ courierCurrentEvent=ev.id;
+ renderCourierStatus();
+ if(courierTimer)clearInterval(courierTimer);
+ courierTimer=setInterval(renderCourierStatus,1000);
+}
+
+function renderCourierStatus(){
+ if(!courierCurrentEvent)return;
+ const d=db(); const ev=d.events[courierCurrentEvent]; if(!ev)return;
+ if(ev.status==="pending" && Date.now()>ev.expiresAt){ev.status="expired";ev.decidedAt=now();d.events[ev.id]=ev;save(d)}
+ const rem=Math.max(0,Math.ceil((ev.expiresAt-Date.now())/1000));
+ let html='<div class="'+(ev.status==="authorized"?"ok":ev.status==="pending"?"warn":"danger")+'"><b>Esito richiesta</b><br>'+label(ev.status)+'<br>Box: '+esc(ev.box)+'<br>Tracking: '+esc(ev.tracking);
+ if(ev.status==="pending")html+='<div class="timer">'+rem+'</div><p>Attendi autorizzazione destinatario.</p>';
+ if(ev.status!=="pending")html+='<br><button class="dark" onclick="openReceipt(\''+ev.id+'\')">Apri ricevuta</button>';
+ html+='</div>'; courierOut.innerHTML=html;
+ if(ev.status!=="pending" && courierTimer){clearInterval(courierTimer);courierTimer=null}
+}
+
+function renderLiveRequests(){
+ if(!recipientSession)return;
+ const d=db();
+ Object.values(d.events).forEach(function(ev){if(ev.status==="pending"&&Date.now()>ev.expiresAt){ev.status="expired";ev.decidedAt=now();d.events[ev.id]=ev}});
+ save(d);
+ const list=Object.values(d.events).filter(function(e){return e.box===recipientSession&&e.status==="pending"}).sort(function(a,b){return b.createdAt.localeCompare(a.createdAt)});
+ if(!list.length){liveRequests.innerHTML='<div class="warn">Nessuna richiesta in attesa.</div>';return}
+ liveRequests.innerHTML=list.map(function(ev){
+   const rem=Math.max(0,Math.ceil((ev.expiresAt-Date.now())/1000));
+   return '<div class="item"><b>Richiesta consegna</b><br>Corriere: '+esc(ev.courierCode)+'<br>Tracking: '+esc(ev.tracking)+'<br>Tipo: '+esc(ev.type)+'<div class="timer">'+rem+'</div><button class="green" onclick="decide(\''+ev.id+'\',\'authorized\')">AUTORIZZA</button><button class="red" onclick="decide(\''+ev.id+'\',\'refused\')">RIFIUTA</button></div>'
+ }).join("");
+}
+
+function decide(id,status){
+ const d=db(); const ev=d.events[id]; if(!ev)return;
+ ev.status=status; ev.decidedAt=now(); d.events[id]=ev; save(d);
+ renderLiveRequests(); openReceipt(id);
+}
+
+function openReceipt(id){
+ const d=db(); const ev=d.events[id]; if(!ev){alert("Ricevuta non trovata");return}
+ receiptOut.innerHTML='<div class="receipt"><h2>CertiBox Delivery Receipt</h2><p>Registro autorizzazione consegna</p>'+
+ '<div class="kv"><b>ID evento</b><span>'+esc(ev.id)+'</span></div>'+
+ '<div class="kv"><b>Box</b><span>'+esc(ev.box)+'</span></div>'+
+ '<div class="kv"><b>Destinatario</b><span>'+esc(ev.owner)+'</span></div>'+
+ '<div class="kv"><b>Corriere</b><span>'+esc(ev.courierCode)+'</span></div>'+
+ '<div class="kv"><b>Tracking</b><span>'+esc(ev.tracking)+'</span></div>'+
+ '<div class="kv"><b>Tipo</b><span>'+esc(ev.type)+'</span></div>'+
+ '<div class="kv"><b>Richiesta</b><span>'+fmt(ev.createdAt)+'</span></div>'+
+ '<div class="kv"><b>Decisione</b><span>'+fmt(ev.decidedAt)+'</span></div>'+
+ '<div class="kv"><b>Esito</b><span>'+label(ev.status)+'</span></div></div>';
+ show("receiptScreen");
+}
+
+function renderAdmin(){
+ const d=db();
+ const boxes=Object.values(d.boxes);
+ const events=Object.values(d.events).sort(function(a,b){return b.createdAt.localeCompare(a.createdAt)});
+ adminOut.innerHTML='<h3>Box attive: '+boxes.length+'</h3>'+boxes.map(function(b){return '<div class="item"><b>'+esc(b.box)+'</b><br>'+esc(b.owner)+'<br>Regola: '+esc(b.rule)+'</div>'}).join("")+
+ '<h3>Eventi: '+events.length+'</h3>'+events.map(function(e){return '<div class="item">'+label(e.status)+' <b>'+esc(e.box)+'</b><br>'+esc(e.courierCode)+' • '+esc(e.tracking)+'<br>'+fmt(e.createdAt)+'<button class="dark" onclick="openReceipt(\''+e.id+'\')">Ricevuta</button></div>'}).join("");
+}
+
+(function init(){
+ const params=new URLSearchParams(location.search);
+ const box=params.get("box");
+ if(box){courierBox.value=box.toUpperCase();show("courier")}
+})();
+</script>
+</body>
+</html>
